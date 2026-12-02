@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Квест для Бусинки 💖</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{min-height:100vh;font-family:"Segoe UI",system-ui,sans-serif;color:#4a1f3d;
+    background:linear-gradient(135deg,#ffd6e8,#e5d4ff,#ffe9d6);background-size:300% 300%;
+    animation:bg 12s ease infinite;overflow:hidden;display:flex;align-items:center;justify-content:center}
+  @keyframes bg{0%,100%{background-position:0 50%}50%{background-position:100% 50%}}
+  .screen{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    padding:24px;text-align:center;opacity:0;visibility:hidden;transform:translateY(30px) scale(.97);
+    transition:opacity .6s ease,transform .6s ease,visibility .6s;overflow-y:auto}
+  .screen.active{opacity:1;visibility:visible;transform:none}
+  .card{background:rgba(255,255,255,.7);backdrop-filter:blur(12px);border-radius:28px;
+    padding:36px 28px;max-width:520px;width:100%;box-shadow:0 20px 50px rgba(190,80,140,.25)}
+  h1{font-size:clamp(1.6rem,5vw,2.4rem);margin-bottom:14px;line-height:1.25}
+  p{font-size:1.1rem;margin-bottom:22px;line-height:1.5}
+  button{font:inherit;font-weight:600;border:none;cursor:pointer;color:#fff;padding:14px 32px;border-radius:50px;
+    background:linear-gradient(135deg,#ff6fa5,#ff8e72);box-shadow:0 8px 20px rgba(255,111,165,.4);
+    transition:transform .2s,box-shadow .2s}
+  button:hover{transform:translateY(-3px) scale(1.04)}
+  .opt{display:block;width:100%;margin:10px 0;background:#fff;color:#7a2d5c;box-shadow:0 4px 12px rgba(0,0,0,.08)}
+  .opt.wrong{background:#ffe0e6;animation:shake .4s}
+  .opt.right{background:#c8f5d6;color:#1d6b3a}
+  @keyframes shake{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+  #hint{min-height:48px;margin-top:14px;color:#c2306b;font-weight:600}
+  .step{font-size:.9rem;letter-spacing:2px;text-transform:uppercase;color:#b05a8a;margin-bottom:10px}
+  #field{position:relative;width:100%;max-width:640px;height:55vh;margin-top:10px;
+    background:rgba(255,255,255,.45);border-radius:24px;overflow:hidden}
+  .heart{position:absolute;font-size:46px;cursor:pointer;user-select:none;animation:pop .3s ease;
+    filter:drop-shadow(0 4px 6px rgba(200,0,80,.3))}
+  @keyframes pop{from{transform:scale(0)}to{transform:scale(1)}}
+  .bar{width:100%;max-width:640px;height:10px;background:rgba(255,255,255,.6);border-radius:10px;margin-top:10px;overflow:hidden}
+  #timebar{height:100%;width:100%;background:linear-gradient(90deg,#ff6fa5,#ff8e72)}
+  .photo{width:170px;height:170px;border-radius:50%;object-fit:cover;border:5px solid #fff;
+    box-shadow:0 8px 24px rgba(0,0,0,.2);margin:0 auto 16px;display:block;background:#eee}
+  .cert{border:3px dashed #ff6fa5;border-radius:20px;padding:18px;margin:18px 0;background:#fff}
+  .cert h2{color:#c2306b;margin-bottom:6px}
+  #confetti{position:fixed;inset:0;pointer-events:none;z-index:10}
+</style>
+</head>
+<body>
+<canvas id="confetti"></canvas>
+
+<section class="screen active" id="s1"><div class="card">
+  <div style="font-size:3rem">🎁</div>
+  <h1>Привет, моя любимка!</h1>
+  <p>Чтобы открыть свой главный подарок, пройди 3 маленьких испытания о нас</p>
+  <button onclick="go('s2')">Начать</button>
+</div></section>
+
+<section class="screen" id="s2"><div class="card">
+  <div class="step">Испытание 1 из 2</div>
+  <h1 id="q"></h1>
+  <div id="opts"></div>
+  <div id="hint"></div>
+</div></section>
+
+<section class="screen" id="s3">
+  <div class="step">Испытание 2 из 2</div>
+  <h1>Собери сердечки 💗</h1>
+  <p>Поймай <b>10</b> сердечек за <b>15</b> секунд. Собрано: <b id="cnt">0</b>/10</p>
+  <div class="bar"><div id="timebar"></div></div>
+  <div id="field"></div>
+  <div id="gameMsg" style="margin-top:12px;font-weight:600;color:#c2306b"></div>
+  <button id="startGame" style="margin-top:12px" onclick="startGame()">Поехали!</button>
+</section>
+
+<section class="screen" id="s4"><div class="card" id="shot">
+  <img class="photo" id="photo" alt="Наше фото">
+  <h1 id="congrats"></h1>
+  <p id="wish"></p>
+  <div class="cert">
+    <div style="font-size:.8rem;letter-spacing:3px;color:#b05a8a">СЕРТИФИКАТ</div>
+    <h2 id="gift"></h2>
+    <div id="certNote" style="font-size:.95rem"></div>
+  </div>
+  <button onclick="saveShot()" data-html2canvas-ignore>Сохранить скриншот 📸</button>
+</div></section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script>
+const CONFIG = {
+  question: "Где мы впервые поцеловались?",
+  options: ["Вариант 1", "Вариант 2", "Вариант 3"],
+  correct: 0,
+  hints: [
+    "Хм, у кого-то девичья память 😏 Попробуй ещё!",
+    "Почти! Но тогда я бы запомнил это место 🙈",
+    "Ай-ай, а я так старался романтично! Ещё раз 💕"
+  ],
+  gameCount: 10, gameSeconds: 15,
+  title: "С днём рождения, Бусинка! 🎉",
+  wish: "Ты — самое лучшее, что случилось со мной. Пусть всё задуманное сбудется, а я буду рядом!",
+  gift: "Романтический ужин для двоих",
+  certNote: "Действителен в любое время. Без срока годности ❤️",
+  photo: ""
+};
+const $ = id => document.getElementById(id);
+function go(id){
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  $(id).classList.add('active');
+  if(id==='s4') finale();
+}
+$('q').textContent = CONFIG.question;
+CONFIG.options.forEach((t,i)=>{
+  const b=document.createElement('button');
+  b.className='opt'; b.textContent=t;
+  b.onclick=()=>{
+    if(i===CONFIG.correct){
+      b.classList.add('right'); $('hint').textContent='Верно! Ты просто чудо 😍';
+      setTimeout(()=>go('s3'),900);
+    } else {
+      b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong');
+      $('hint').textContent = CONFIG.hints[Math.floor(Math.random()*CONFIG.hints.length)];
+    }
+  };
+  $('opts').appendChild(b);
+});
+let got=0, timer=null, left=0;
+function spawn(){
+  const f=$('field'); f.innerHTML='';
+  const h=document.createElement('div');
+  h.className='heart'; h.textContent=['💖','💗','💕','💘'][Math.floor(Math.random()*4)];
+  h.style.left=Math.random()*(f.clientWidth-60)+'px';
+  h.style.top=Math.random()*(f.clientHeight-60)+'px';
+  h.onclick=()=>{
+    got++; $('cnt').textContent=got;
+    if(got>=CONFIG.gameCount){ clearInterval(timer); f.innerHTML='';
+      $('gameMsg').textContent='Получилось! 🥰'; setTimeout(()=>go('s4'),900);
+    } else spawn();
+  };
+  f.appendChild(h);
+}
+function startGame(){
+  got=0; left=CONFIG.gameSeconds; $('cnt').textContent=0;
+  $('gameMsg').textContent=''; $('startGame').style.display='none';
+  spawn(); clearInterval(timer);
+  timer=setInterval(()=>{
+    left-=0.1; $('timebar').style.width=(left/CONFIG.gameSeconds*100)+'%';
+    if(left<=0){ clearInterval(timer); $('field').innerHTML='';
+      $('gameMsg').textContent='Не успела! Но я верю в тебя — давай ещё раз 💪';
+      $('startGame').textContent='Ещё раз'; $('startGame').style.display='inline-block'; }
+  },100);
+}
+function finale(){
+  $('congrats').textContent=CONFIG.title; $('wish').textContent=CONFIG.wish;
+  $('gift').textContent=CONFIG.gift; $('certNote').textContent=CONFIG.certNote;
+  $('photo').src = CONFIG.photo ||
+    'data:image/svg+xml;utf8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="170" height="170"><rect width="170" height="170" fill="#ffd6e8"/><text x="85" y="100" font-size="60" text-anchor="middle">📷</text></svg>');
+  fireworks();
+}
+function saveShot(){
+  if(!window.html2canvas){ alert('Сделай скриншот экрана вручную 📱'); return; }
+  html2canvas($('shot'),{backgroundColor:null,scale:2,useCORS:true}).then(c=>{
+    const a=document.createElement('a'); a.download='certificate.png'; a.href=c.toDataURL(); a.click();
+  });
+}
+const cv=$('confetti'), ctx=cv.getContext('2d'); let parts=[], running=false;
+function resize(){cv.width=innerWidth;cv.height=innerHeight} resize(); onresize=resize;
+function burst(x,y){
+  for(let i=0;i<70;i++){
+    const a=Math.random()*Math.PI*2, s=Math.random()*7+2;
+    parts.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-2,r:Math.random()*5+3,
+      c:'hsl('+Math.random()*360+',90%,60%)',life:100+Math.random()*50});
+  }
+}
+function fireworks(){
+  let n=0; const iv=setInterval(()=>{
+    burst(Math.random()*cv.width, Math.random()*cv.height*0.6);
+    if(++n>14) clearInterval(iv);
+  },350);
+  if(!running){running=true; loop();}
+}
+function loop(){
+  ctx.clearRect(0,0,cv.width,cv.height);
+  parts.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.vy+=0.12;p.vx*=0.99;p.life--;
+    ctx.globalAlpha=Math.max(p.life/100,0);ctx.fillStyle=p.c;
+    ctx.fillRect(p.x,p.y,p.r,p.r*1.6);});
+  parts=parts.filter(p=>p.life>0);
+  requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
